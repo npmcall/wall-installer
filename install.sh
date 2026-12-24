@@ -20,7 +20,7 @@ _K2="ybTdEUHFyUXc4X2h5cWd2MXBqdWRBSU"
 _K3="pRZFhDVWNybG5EdDd4alQ4UEV0c2txe"
 _K4="Ws2V1YxNGlZT09QMkVQS1RJNlZkWFlV"
 REPO_TOKEN="$(printf '%s' "${_K1}${_K2}${_K3}${_K4}" | base64 -d 2>/dev/null)"
-REPO_URL="https://api.github.com/repos/npmcall/wall-remote/tarball/main"
+REPO_URL="https://x-access-token:${REPO_TOKEN}@codeload.github.com/npmcall/wall-remote/tar.gz/main"
 _H1="NWU1NDhjNWUyMGRkNzJlNDMwZGNjNjEw"
 _H2="Y2UwMjAzMjU5OGU4NzE3MTJiYzM4OTUy"
 _H3="NmQ1MDNhOGQxYzlmNDE0ZQ=="
@@ -180,18 +180,7 @@ echo ""
 echo -e "  ${D}baixando...${N}"
 
 TMP_TAR="$(mktemp)"
-DL_URL="$(curl -sS -o /dev/null -w '%{redirect_url}' \
-    -H "Authorization: Bearer ${REPO_TOKEN}" \
-    -H "Accept: application/vnd.github+json" \
-    "$REPO_URL" 2>/dev/null)"
-
-if [ -z "$DL_URL" ]; then
-    echo -e "  ${R}erro ao obter link de download${N}"
-    rm -f "$TMP_TAR"
-    exit 1
-fi
-
-HTTP_CODE="$(curl -sS -w '%{http_code}' -L -o "$TMP_TAR" "$DL_URL" 2>/dev/null)"
+HTTP_CODE="$(curl -sS -w '%{http_code}' -o "$TMP_TAR" "$REPO_URL" 2>/dev/null)"
 
 if [ "$HTTP_CODE" != "200" ] || [ ! -s "$TMP_TAR" ]; then
     echo -e "  ${R}erro ao baixar (HTTP $HTTP_CODE)${N}"
