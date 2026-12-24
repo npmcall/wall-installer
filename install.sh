@@ -1,0 +1,211 @@
+#!/data/data/com.termux/files/usr/bin/bash
+# install.sh — bootstrap do LEAKS WALL-REMOTE
+# O usuario roda: curl -sL https://raw.githubusercontent.com/npmcall/wall-installer/main/install.sh | bash
+set -u
+
+R='\033[0;31m'  G='\033[0;32m'  Y='\033[0;33m'  C='\033[0;36m'
+W='\033[1;37m'  D='\033[0;90m'  N='\033[0m'
+
+INSTALL_DIR="$HOME/.wall"
+_K1="Z2l0aHViX3BhdF8xMUI3QUc0VlEwWmVvM2dH"
+_K2="QzBCM012X0owT3hSTXRXdDZQNm1NeUwxa3Zl"
+_K3="eDF5NU81TDg1R1loTktSV2xqRElWbGFMRDNK"
+_K4="TklJREV4OXJXbE13"
+REPO_TOKEN="$(printf '%s' "${_K1}${_K2}${_K3}${_K4}" | base64 -d 2>/dev/null)"
+REPO_URL="https://${REPO_TOKEN}@github.com/npmcall/wall-remote/archive/refs/heads/main.tar.gz"
+_H1="NWU1NDhjNWUyMGRkNzJlNDMwZGNjNjEw"
+_H2="Y2UwMjAzMjU5OGU4NzE3MTJiYzM4OTUy"
+_H3="NmQ1MDNhOGQxYzlmNDE0ZQ=="
+HMAC_SECRET="$(printf '%s' "${_H1}${_H2}${_H3}" | base64 -d 2>/dev/null)"
+API_URL="https://TUNNEL_AQUI"
+
+clear
+echo ""
+echo -e "  ${D}┌──────────────────────────────────────┐${N}"
+echo -e "  ${D}│                                      │${N}"
+echo -e "  ${D}│   ${W}  LEAKS WALL-REMOTE${D}                │${N}"
+echo -e "  ${D}│   ${D}  instalador${D}                    │${N}"
+echo -e "  ${D}│                                      │${N}"
+echo -e "  ${D}└──────────────────────────────────────┘${N}"
+echo ""
+
+# ── check dependencias ──────────────────────────────────────────
+missing=""
+for cmd in curl openssl g++ adb; do
+    if ! command -v "$cmd" >/dev/null 2>&1; then
+        missing="$missing $cmd"
+    fi
+done
+if [ -n "$missing" ]; then
+    echo -e "  ${R}dependencias faltando:${N}$missing"
+    echo -e "  ${D}instale com: pkg install${missing}${N}"
+    exit 1
+fi
+
+# ── HWID ────────────────────────────────────────────────────────
+get_hwid() {
+    if [ -f "$INSTALL_DIR/.hwid" ]; then
+        cat "$INSTALL_DIR/.hwid"
+        return
+    fi
+    local raw=""
+    raw="$(getprop ro.serialno 2>/dev/null || true)"
+    [ -z "$raw" ] && raw="$(getprop ro.boot.serialno 2>/dev/null || true)"
+    [ -z "$raw" ] && raw="$(settings get secure android_id 2>/dev/null || true)"
+    [ -z "$raw" ] && raw="$(cat /proc/sys/kernel/random/boot_id 2>/dev/null | tr -d '-' || true)"
+    [ -z "$raw" ] && raw="termux_$(date +%s)_$$"
+    local hwid
+    hwid="$(printf '%s' "$raw" | openssl dgst -sha256 2>/dev/null | awk '{print $NF}' | head -c 32)"
+    [ -z "$hwid" ] && hwid="$(printf '%s' "$raw" | md5sum 2>/dev/null | awk '{print $1}' | head -c 32)"
+    mkdir -p "$INSTALL_DIR"
+    echo "$hwid" > "$INSTALL_DIR/.hwid"
+    echo "$hwid"
+}
+
+# ── validar key ─────────────────────────────────────────────────
+validate_key() {
+    local key="$1" device_id="$2"
+    local ts body sig resp ok msg
+
+    ts="$(date +%s)000"
+    body="{\"key\":\"${key}\",\"device_id\":\"${device_id}\",\"profile_name\":\"\"}"
+    sig="$(printf '%s' "${ts}|${body}" | openssl dgst -sha256 -hmac "$HMAC_SECRET" 2>/dev/null | sed 's/^.* //')"
+
+    resp="$(curl -sS --max-time 15 -X POST "${API_URL}/api/validate" \
+        -H "Content-Type: application/json" \
+        -H "X-Signature: $sig" \
+        -H "X-Timestamp: $ts" \
+        -d "$body" 2>&1)" || true
+
+    if [ -z "$resp" ]; then
+        echo "ERRO"
+        return 1
+    fi
+
+    ok="$(echo "$resp" | grep -o '"ok":[a-z]*' | head -1 | cut -d: -f2)"
+    msg="$(echo "$resp" | grep -o '"message":"[^"]*"' | head -1 | sed 's/"message":"//;s/"//')"
+
+    if [ "$ok" = "true" ]; then
+        echo "OK"
+        return 0
+    else
+        echo "FALHA:${msg:-key invalida}"
+        return 1
+    fi
+}
+
+# ── pedir key ───────────────────────────────────────────────────
+HWID="$(get_hwid)"
+echo -e "  ${D}HWID: ${HWID:0:16}...${N}"
+echo ""
+
+# check key em cache
+if [ -f "$INSTALL_DIR/.key_cache" ]; then
+    CACHED_KEY="$(cat "$INSTALL_DIR/.key_cache")"
+    echo -e "  ${D}key salva: ${C}${CACHED_KEY}${N}"
+    echo -e "  ${D}validando...${N}"
+    result="$(validate_key "$CACHED_KEY" "$HWID")"
+    if echo "$result" | grep -q "^OK$"; then
+        echo -e "  ${G}● key valida${N}"
+        INPUT_KEY="$CACHED_KEY"
+    else
+        echo -e "  ${R}● key expirada ou invalida${N}"
+        rm -f "$INSTALL_DIR/.key_cache"
+        INPUT_KEY=""
+    fi
+else
+    INPUT_KEY=""
+fi
+
+if [ -z "${INPUT_KEY:-}" ]; then
+    while true; do
+        echo ""
+        echo -e "  ${W}INSIRA SUA KEY${N}"
+        echo ""
+        echo -ne "  ${C}KEY: ${N}"
+        read -r INPUT_KEY
+
+        [ -z "$INPUT_KEY" ] && continue
+        INPUT_KEY="$(echo "$INPUT_KEY" | tr -d ' ')"
+
+        echo -e "  ${D}validando...${N}"
+        result="$(validate_key "$INPUT_KEY" "$HWID")"
+        if echo "$result" | grep -q "^OK$"; then
+            echo -e "  ${G}● KEY ATIVADA${N}"
+            mkdir -p "$INSTALL_DIR"
+            echo "$INPUT_KEY" > "$INSTALL_DIR/.key_cache"
+            break
+        else
+            msg="$(echo "$result" | grep '^FALHA:' | cut -d: -f2-)"
+            echo -e "  ${R}✕ ${msg:-key invalida}${N}"
+        fi
+    done
+fi
+
+# ── baixar projeto ──────────────────────────────────────────────
+echo ""
+echo -e "  ${D}baixando...${N}"
+
+TMP_TAR="$(mktemp)"
+HTTP_CODE="$(curl -sS -w '%{http_code}' -L -o "$TMP_TAR" "$REPO_URL" 2>/dev/null)"
+
+if [ "$HTTP_CODE" != "200" ] || [ ! -s "$TMP_TAR" ]; then
+    echo -e "  ${R}erro ao baixar (HTTP $HTTP_CODE)${N}"
+    rm -f "$TMP_TAR"
+    exit 1
+fi
+
+echo -e "  ${G}● download ok${N}"
+
+# ── extrair ─────────────────────────────────────────────────────
+echo -e "  ${D}instalando...${N}"
+
+rm -rf "$INSTALL_DIR/painel" "$INSTALL_DIR/tools" "$INSTALL_DIR/storage" \
+       "$INSTALL_DIR/replace.sh" "$INSTALL_DIR/mover.sh" "$INSTALL_DIR/desmover.sh"
+
+mkdir -p "$INSTALL_DIR"
+tar -xzf "$TMP_TAR" -C "$INSTALL_DIR" --strip-components=1 2>/dev/null
+
+# apagar tar imediatamente
+rm -f "$TMP_TAR"
+
+# remover source code (protecao)
+rm -f "$INSTALL_DIR/painel/painel_adb.cpp"
+rm -f "$INSTALL_DIR/tools/ts_sync.c"
+rm -f "$INSTALL_DIR/install.sh"
+rm -f "$INSTALL_DIR/README.md"
+rm -f "$INSTALL_DIR/.gitignore"
+rm -f "$INSTALL_DIR/.git" 2>/dev/null
+rm -rf "$INSTALL_DIR/.git" 2>/dev/null
+
+# permissoes restritivas
+chmod 700 "$INSTALL_DIR"
+chmod 700 "$INSTALL_DIR/painel" "$INSTALL_DIR/tools" 2>/dev/null
+chmod 500 "$INSTALL_DIR/replace.sh" "$INSTALL_DIR/mover.sh" "$INSTALL_DIR/desmover.sh" 2>/dev/null
+chmod 500 "$INSTALL_DIR/painel/painel_adb" 2>/dev/null
+chmod 500 "$INSTALL_DIR/tools/ts_sync" "$INSTALL_DIR/tools/ts_sync_arm32" 2>/dev/null
+
+echo -e "  ${G}● instalado em ${INSTALL_DIR}${N}"
+
+# ── criar atalho ────────────────────────────────────────────────
+SHORTCUT="$HOME/.shortcuts/wall"
+mkdir -p "$HOME/.shortcuts" 2>/dev/null
+cat > "$SHORTCUT" << 'ATALHO'
+#!/data/data/com.termux/files/usr/bin/bash
+cd "$HOME/.wall" && bash launcher.sh
+ATALHO
+chmod 755 "$SHORTCUT" 2>/dev/null
+
+# ── iniciar ─────────────────────────────────────────────────────
+echo ""
+echo -e "  ${G}● PRONTO${N}"
+echo ""
+echo -e "  ${D}use: ${C}cd ~/.wall && bash launcher.sh${N}"
+echo -e "  ${D}atalho: ${C}~/.shortcuts/wall${N}"
+echo ""
+echo -e "  ${D}made by: ${W}doutrinaking ${D}• ${W}propósito${N}"
+echo ""
+echo -e "  ${D}iniciando em 2s...${N}"
+sleep 2
+
+cd "$INSTALL_DIR" && bash launcher.sh
