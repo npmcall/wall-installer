@@ -29,17 +29,33 @@ echo -e "  ${D}│                                      │${N}"
 echo -e "  ${D}└──────────────────────────────────────┘${N}"
 echo ""
 
-# ── check dependencias ──────────────────────────────────────────
-missing=""
-for cmd in curl openssl g++ adb; do
-    if ! command -v "$cmd" >/dev/null 2>&1; then
-        missing="$missing $cmd"
+# ── instalar dependencias automaticamente ───────────────────────
+PKGS=""
+command -v curl >/dev/null 2>&1 || PKGS="$PKGS curl"
+command -v openssl >/dev/null 2>&1 || PKGS="$PKGS openssl-tool"
+command -v g++ >/dev/null 2>&1 || PKGS="$PKGS clang"
+command -v adb >/dev/null 2>&1 || PKGS="$PKGS android-tools"
+
+if [ -n "$PKGS" ]; then
+    echo -e "  ${Y}instalando dependencias:${N}$PKGS"
+    echo ""
+    pkg update -y -q 2>/dev/null
+    pkg install -y $PKGS 2>&1 | grep -E 'Setting up|already the newest' || true
+    echo ""
+
+    # verificar se tudo instalou
+    missing=""
+    command -v curl >/dev/null 2>&1 || missing="$missing curl"
+    command -v openssl >/dev/null 2>&1 || missing="$missing openssl-tool"
+    command -v g++ >/dev/null 2>&1 || missing="$missing clang"
+    command -v adb >/dev/null 2>&1 || missing="$missing android-tools"
+    if [ -n "$missing" ]; then
+        echo -e "  ${R}falha ao instalar:${N}$missing"
+        echo -e "  ${D}tente manualmente: pkg install$missing${N}"
+        exit 1
     fi
-done
-if [ -n "$missing" ]; then
-    echo -e "  ${R}dependencias faltando:${N}$missing"
-    echo -e "  ${D}instale com: pkg install${missing}${N}"
-    exit 1
+    echo -e "  ${G}● dependencias ok${N}"
+    echo ""
 fi
 
 # ── HWID ────────────────────────────────────────────────────────
