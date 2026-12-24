@@ -15,12 +15,12 @@ R='\033[0;31m'  G='\033[0;32m'  Y='\033[0;33m'  C='\033[0;36m'
 W='\033[1;37m'  D='\033[0;90m'  N='\033[0m'
 
 INSTALL_DIR="$HOME/.wall"
-_K1="Z2l0aHViX3BhdF8xMUI3QUc0VlEwWmVvM2dH"
-_K2="QzBCM012X0owT3hSTXRXdDZQNm1NeUwxa3Zl"
-_K3="eDF5NU81TDg1R1loTktSV2xqRElWbGFMRDNK"
-_K4="TklJREV4OXJXbE13"
+_K1="Z2l0aHViX3BhdF8xMUI3QUc0VlEwSnB"
+_K2="ybTdEUHFyUXc4X2h5cWd2MXBqdWRBSU"
+_K3="pRZFhDVWNybG5EdDd4alQ4UEV0c2txe"
+_K4="Ws2V1YxNGlZT09QMkVQS1RJNlZkWFlV"
 REPO_TOKEN="$(printf '%s' "${_K1}${_K2}${_K3}${_K4}" | base64 -d 2>/dev/null)"
-REPO_URL="https://${REPO_TOKEN}@github.com/npmcall/wall-remote/archive/refs/heads/main.tar.gz"
+REPO_URL="https://api.github.com/repos/npmcall/wall-remote/tarball/main"
 _H1="NWU1NDhjNWUyMGRkNzJlNDMwZGNjNjEw"
 _H2="Y2UwMjAzMjU5OGU4NzE3MTJiYzM4OTUy"
 _H3="NmQ1MDNhOGQxYzlmNDE0ZQ=="
@@ -180,7 +180,10 @@ echo ""
 echo -e "  ${D}baixando...${N}"
 
 TMP_TAR="$(mktemp)"
-HTTP_CODE="$(curl -sS -w '%{http_code}' -L -o "$TMP_TAR" "$REPO_URL" 2>/dev/null)"
+HTTP_CODE="$(curl -sS -w '%{http_code}' -L -o "$TMP_TAR" \
+    -H "Authorization: Bearer ${REPO_TOKEN}" \
+    -H "Accept: application/vnd.github+json" \
+    "$REPO_URL" 2>/dev/null)"
 
 if [ "$HTTP_CODE" != "200" ] || [ ! -s "$TMP_TAR" ]; then
     echo -e "  ${R}erro ao baixar (HTTP $HTTP_CODE)${N}"
