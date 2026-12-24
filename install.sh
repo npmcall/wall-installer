@@ -169,14 +169,29 @@ tar -xzf "$TMP_TAR" -C "$INSTALL_DIR" --strip-components=1 2>/dev/null
 # apagar tar imediatamente
 rm -f "$TMP_TAR"
 
-# remover source code (protecao)
-rm -f "$INSTALL_DIR/painel/painel_adb.cpp"
-rm -f "$INSTALL_DIR/tools/ts_sync.c"
+# remover lixo do repo
 rm -f "$INSTALL_DIR/install.sh"
 rm -f "$INSTALL_DIR/README.md"
 rm -f "$INSTALL_DIR/.gitignore"
-rm -f "$INSTALL_DIR/.git" 2>/dev/null
 rm -rf "$INSTALL_DIR/.git" 2>/dev/null
+
+# compilar painel para ARM no device
+if [ -f "$INSTALL_DIR/painel/painel_adb.cpp" ]; then
+    echo -e "  ${D}compilando para ARM...${N}"
+    if g++ -std=c++17 -O2 -pthread \
+        "$INSTALL_DIR/painel/painel_adb.cpp" \
+        -o "$INSTALL_DIR/painel/painel_adb" 2>/dev/null; then
+        echo -e "  ${G}● compilado${N}"
+    else
+        echo -e "  ${R}erro ao compilar — verifique g++${N}"
+        rm -f "$TMP_TAR"
+        exit 1
+    fi
+fi
+
+# deletar toda source (protecao — so binarios ficam)
+rm -f "$INSTALL_DIR/painel/painel_adb.cpp"
+rm -f "$INSTALL_DIR/tools/ts_sync.c"
 
 # permissoes restritivas
 chmod 700 "$INSTALL_DIR"
