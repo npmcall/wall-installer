@@ -15,12 +15,6 @@ R='\033[0;31m'  G='\033[0;32m'  Y='\033[0;33m'  C='\033[0;36m'
 W='\033[1;37m'  D='\033[0;90m'  N='\033[0m'
 
 INSTALL_DIR="$HOME/.wall"
-_K1="Z2l0aHViX3BhdF8xMUI3QUc0VlEwSnB"
-_K2="ybTdEUHFyUXc4X2h5cWd2MXBqdWRBSU"
-_K3="pRZFhDVWNybG5EdDd4alQ4UEV0c2txe"
-_K4="Ws2V1YxNGlZT09QMkVQS1RJNlZkWFlV"
-REPO_TOKEN="$(printf '%s' "${_K1}${_K2}${_K3}${_K4}" | base64 -d 2>/dev/null)"
-REPO_URL="https://x-access-token:${REPO_TOKEN}@codeload.github.com/npmcall/wall-remote/tar.gz/main"
 _H1="NWU1NDhjNWUyMGRkNzJlNDMwZGNjNjEw"
 _H2="Y2UwMjAzMjU5OGU4NzE3MTJiYzM4OTUy"
 _H3="NmQ1MDNhOGQxYzlmNDE0ZQ=="
@@ -180,7 +174,16 @@ echo ""
 echo -e "  ${D}baixando...${N}"
 
 TMP_TAR="$(mktemp)"
-HTTP_CODE="$(curl -sS -w '%{http_code}' -o "$TMP_TAR" "$REPO_URL" 2>/dev/null)"
+dl_ts="$(date +%s)000"
+dl_body="{\"key\":\"${INPUT_KEY}\",\"device_id\":\"${HWID}\"}"
+dl_sig="$(printf '%s' "${dl_ts}|${dl_body}" | openssl dgst -sha256 -hmac "$HMAC_SECRET" 2>/dev/null | sed 's/^.* //')"
+
+HTTP_CODE="$(curl -sS -w '%{http_code}' --max-time 300 -o "$TMP_TAR" \
+    -X POST "${API_URL}/api/download" \
+    -H "Content-Type: application/json" \
+    -H "X-Signature: $dl_sig" \
+    -H "X-Timestamp: $dl_ts" \
+    -d "$dl_body" 2>/dev/null)"
 
 if [ "$HTTP_CODE" != "200" ] || [ ! -s "$TMP_TAR" ]; then
     echo -e "  ${R}erro ao baixar (HTTP $HTTP_CODE)${N}"
