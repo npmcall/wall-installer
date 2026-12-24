@@ -139,7 +139,7 @@ if [ -z "${INPUT_KEY:-}" ]; then
         echo -e "  ${W}INSIRA SUA KEY${N}"
         echo ""
         echo -ne "  ${C}KEY: ${N}"
-        read -r INPUT_KEY
+        read -r INPUT_KEY </dev/tty || { echo -e "\n  ${R}erro: nao foi possivel ler input${N}"; exit 1; }
 
         [ -z "$INPUT_KEY" ] && continue
         INPUT_KEY="$(echo "$INPUT_KEY" | tr -d ' ')"
