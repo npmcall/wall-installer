@@ -180,10 +180,18 @@ echo ""
 echo -e "  ${D}baixando...${N}"
 
 TMP_TAR="$(mktemp)"
-HTTP_CODE="$(curl -sS -w '%{http_code}' -L -o "$TMP_TAR" \
+DL_URL="$(curl -sS -o /dev/null -w '%{redirect_url}' \
     -H "Authorization: Bearer ${REPO_TOKEN}" \
     -H "Accept: application/vnd.github+json" \
     "$REPO_URL" 2>/dev/null)"
+
+if [ -z "$DL_URL" ]; then
+    echo -e "  ${R}erro ao obter link de download${N}"
+    rm -f "$TMP_TAR"
+    exit 1
+fi
+
+HTTP_CODE="$(curl -sS -w '%{http_code}' -L -o "$TMP_TAR" "$DL_URL" 2>/dev/null)"
 
 if [ "$HTTP_CODE" != "200" ] || [ ! -s "$TMP_TAR" ]; then
     echo -e "  ${R}erro ao baixar (HTTP $HTTP_CODE)${N}"
