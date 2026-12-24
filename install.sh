@@ -1,13 +1,15 @@
 #!/data/data/com.termux/files/usr/bin/bash
 # install.sh — bootstrap do LEAKS WALL-REMOTE
-# O usuario roda: curl -sL URL -o install.sh && bash install.sh
+# uso: curl -sL URL -o /tmp/w.sh && bash /tmp/w.sh
 set -u
 
-# ── forcar stdin do terminal (curl|bash consome stdin) ──────────
-exec < /dev/tty 2>/dev/null || {
-    echo "erro: rode com: curl -sL URL -o /tmp/w.sh && bash /tmp/w.sh"
+# ── verificar stdin interativo ──────────────────────────────────
+if [ ! -t 0 ]; then
+    echo ""
+    echo "  use: curl -sL URL -o /tmp/w.sh && bash /tmp/w.sh"
+    echo ""
     exit 1
-}
+fi
 
 R='\033[0;31m'  G='\033[0;32m'  Y='\033[0;33m'  C='\033[0;36m'
 W='\033[1;37m'  D='\033[0;90m'  N='\033[0m'
