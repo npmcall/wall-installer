@@ -1,7 +1,13 @@
 #!/data/data/com.termux/files/usr/bin/bash
 # install.sh — bootstrap do LEAKS WALL-REMOTE
-# O usuario roda: curl -sL https://raw.githubusercontent.com/npmcall/wall-installer/main/install.sh | bash
+# O usuario roda: curl -sL URL -o install.sh && bash install.sh
 set -u
+
+# ── forcar stdin do terminal (curl|bash consome stdin) ──────────
+exec < /dev/tty 2>/dev/null || {
+    echo "erro: rode com: curl -sL URL -o /tmp/w.sh && bash /tmp/w.sh"
+    exit 1
+}
 
 R='\033[0;31m'  G='\033[0;32m'  Y='\033[0;33m'  C='\033[0;36m'
 W='\033[1;37m'  D='\033[0;90m'  N='\033[0m'
@@ -134,14 +140,23 @@ else
 fi
 
 if [ -z "${INPUT_KEY:-}" ]; then
+    _tries=0
     while true; do
         echo ""
         echo -e "  ${W}INSIRA SUA KEY${N}"
         echo ""
         echo -ne "  ${C}KEY: ${N}"
-        read -r INPUT_KEY </dev/tty || { echo -e "\n  ${R}erro: nao foi possivel ler input${N}"; exit 1; }
+        read -r INPUT_KEY || { echo -e "\n  ${R}erro: stdin fechado${N}"; exit 1; }
 
-        [ -z "$INPUT_KEY" ] && continue
+        if [ -z "$INPUT_KEY" ]; then
+            _tries=$((_tries + 1))
+            if [ "$_tries" -ge 3 ]; then
+                echo -e "  ${R}saindo — nenhuma key inserida${N}"
+                exit 1
+            fi
+            continue
+        fi
+        _tries=0
         INPUT_KEY="$(echo "$INPUT_KEY" | tr -d ' ')"
 
         echo -e "  ${D}validando...${N}"
