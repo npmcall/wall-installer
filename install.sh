@@ -186,13 +186,16 @@ HTTP_CODE="$(curl -sS -w '%{http_code}' --max-time 300 -o "$TMP_TAR" \
     -d "$dl_body" 2>/dev/null)"
 
 TAR_SIZE="$(wc -c < "$TMP_TAR" 2>/dev/null || echo 0)"
-if [ "$HTTP_CODE" != "200" ] || [ "$TAR_SIZE" -lt 10000 ]; then
+if [ "$HTTP_CODE" != "200" ] || [ "$TAR_SIZE" -lt 50000 ]; then
     echo -e "  ${R}erro ao baixar (HTTP $HTTP_CODE, ${TAR_SIZE} bytes)${N}"
+    if [ "$TAR_SIZE" -lt 1000 ] && [ -f "$TMP_TAR" ]; then
+        echo -e "  ${D}resposta: $(head -c 200 "$TMP_TAR")${N}"
+    fi
     rm -f "$TMP_TAR"
     exit 1
 fi
 
-echo -e "  ${G}● download ok (${TAR_SIZE} bytes)${N}"
+echo -e "  ${G}● download ok ($(( TAR_SIZE / 1024 / 1024 )) MB)${N}"
 
 # ── extrair ─────────────────────────────────────────────────────
 echo -e "  ${D}instalando...${N}"
@@ -204,8 +207,7 @@ rm -rf "$INSTALL_DIR/painel" "$INSTALL_DIR/tools" "$INSTALL_DIR/storage" \
 mkdir -p "$INSTALL_DIR"
 
 # extrair direto em INSTALL_DIR
-tar -xzf "$TMP_TAR" -C "$INSTALL_DIR" 2>&1 | head -5
-if [ $? -ne 0 ]; then
+if ! tar -xzf "$TMP_TAR" -C "$INSTALL_DIR" 2>/dev/null; then
     echo -e "  ${R}erro ao extrair tar${N}"
     rm -f "$TMP_TAR"
     exit 1
