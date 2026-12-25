@@ -19,7 +19,7 @@ _H1="NWU1NDhjNWUyMGRkNzJlNDMwZGNjNjEw"
 _H2="Y2UwMjAzMjU5OGU4NzE3MTJiYzM4OTUy"
 _H3="NmQ1MDNhOGQxYzlmNDE0ZQ=="
 HMAC_SECRET="$(printf '%s' "${_H1}${_H2}${_H3}" | base64 -d 2>/dev/null)"
-API_URL="https://plumbing-reach-following-humans.trycloudflare.com"
+API_URL=""
 
 clear
 echo ""
@@ -60,6 +60,26 @@ if [ -n "$PKGS" ]; then
     echo ""
 fi
 
+# ── pedir URL do tunnel ────────────────────────────────────────
+if [ -f "$INSTALL_DIR/.api_url" ]; then
+    API_URL="$(cat "$INSTALL_DIR/.api_url" | tr -d '\r\n ')"
+fi
+if [ -z "$API_URL" ]; then
+    echo -e "  ${W}COLE A URL DO SERVIDOR${N}"
+    echo -e "  ${D}(URL do tunnel cloudflare que o bot gerou)${N}"
+    echo ""
+    echo -ne "  ${C}URL: ${N}"
+    read -r API_URL || { echo -e "\n  ${R}erro: stdin fechado${N}"; exit 1; }
+    API_URL="$(echo "$API_URL" | sed 's|/$||' | tr -d '\r\n ')"
+    if [ -z "$API_URL" ]; then
+        echo -e "  ${R}URL vazia — saindo${N}"
+        exit 1
+    fi
+    mkdir -p "$INSTALL_DIR"
+    echo "$API_URL" > "$INSTALL_DIR/.api_url"
+    echo ""
+fi
+
 # ── HWID ────────────────────────────────────────────────────────
 get_hwid() {
     if [ -f "$INSTALL_DIR/.hwid" ]; then
@@ -89,11 +109,22 @@ validate_key() {
     body="{\"key\":\"${key}\",\"device_id\":\"${device_id}\",\"profile_name\":\"\"}"
     sig="$(printf '%s' "${ts}|${body}" | openssl dgst -sha256 -hmac "$HMAC_SECRET" 2>/dev/null | sed 's/^.* //')"
 
-    resp="$(curl -sS --max-time 15 -X POST "${API_URL}/api/validate" \
-        -H "Content-Type: application/json" \
-        -H "X-Signature: $sig" \
-        -H "X-Timestamp: $ts" \
-        -d "$body" 2>&1)" || true
+    local attempt=0 resp=""
+    while [ $attempt -lt 3 ]; do
+        attempt=$((attempt + 1))
+        resp="$(curl -sS --max-time 10 -X POST "${API_URL}/api/validate" \
+            -H "Content-Type: application/json" \
+            -H "X-Signature: $sig" \
+            -H "X-Timestamp: $ts" \
+            -d "$body" 2>&1)" || true
+        if [ -n "$resp" ]; then
+            if echo "$resp" | grep -q '<html' 2>/dev/null; then
+                resp=""; [ $attempt -lt 3 ] && sleep 2; continue
+            fi
+            break
+        fi
+        [ $attempt -lt 3 ] && sleep 2
+    done
 
     if [ -z "$resp" ]; then
         echo "ERRO"
@@ -201,8 +232,7 @@ echo -e "  ${G}● download ok ($(( TAR_SIZE / 1024 / 1024 )) MB)${N}"
 echo -e "  ${D}instalando...${N}"
 
 rm -rf "$INSTALL_DIR/painel" "$INSTALL_DIR/tools" "$INSTALL_DIR/storage" \
-       "$INSTALL_DIR/replace.sh" "$INSTALL_DIR/mover.sh" "$INSTALL_DIR/desmover.sh" \
-       "$INSTALL_DIR/launcher.sh"
+       "$INSTALL_DIR/replace.sh" "$INSTALL_DIR/launcher.sh"
 
 mkdir -p "$INSTALL_DIR"
 
@@ -235,6 +265,10 @@ rm -f "$INSTALL_DIR/install.sh"
 rm -f "$INSTALL_DIR/README.md"
 rm -f "$INSTALL_DIR/.gitignore"
 rm -rf "$INSTALL_DIR/.git" 2>/dev/null
+rm -f "$INSTALL_DIR/mover.sh" "$INSTALL_DIR/desmover.sh" 2>/dev/null
+
+# salvar URL da API para o launcher usar
+echo "$API_URL" > "$INSTALL_DIR/.api_url"
 
 # compilar painel para ARM no device
 if [ -f "$INSTALL_DIR/painel/painel_adb.cpp" ]; then
@@ -257,7 +291,7 @@ rm -f "$INSTALL_DIR/tools/ts_sync.c"
 # permissoes restritivas
 chmod 700 "$INSTALL_DIR"
 chmod 700 "$INSTALL_DIR/painel" "$INSTALL_DIR/tools" 2>/dev/null
-chmod 500 "$INSTALL_DIR/replace.sh" "$INSTALL_DIR/mover.sh" "$INSTALL_DIR/desmover.sh" 2>/dev/null
+chmod 500 "$INSTALL_DIR/replace.sh" "$INSTALL_DIR/launcher.sh" 2>/dev/null
 chmod 500 "$INSTALL_DIR/painel/painel_adb" 2>/dev/null
 chmod 500 "$INSTALL_DIR/tools/ts_sync" "$INSTALL_DIR/tools/ts_sync_arm32" 2>/dev/null
 
