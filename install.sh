@@ -197,13 +197,35 @@ echo -e "  ${G}● download ok${N}"
 echo -e "  ${D}instalando...${N}"
 
 rm -rf "$INSTALL_DIR/painel" "$INSTALL_DIR/tools" "$INSTALL_DIR/storage" \
-       "$INSTALL_DIR/replace.sh" "$INSTALL_DIR/mover.sh" "$INSTALL_DIR/desmover.sh"
+       "$INSTALL_DIR/replace.sh" "$INSTALL_DIR/mover.sh" "$INSTALL_DIR/desmover.sh" \
+       "$INSTALL_DIR/launcher.sh"
 
 mkdir -p "$INSTALL_DIR"
-tar -xzf "$TMP_TAR" -C "$INSTALL_DIR" --strip-components=1 2>/dev/null
 
-# apagar tar imediatamente
+# extrair para temp e mover (compativel com qualquer tar)
+TMP_EXT="$(mktemp -d)"
+tar -xzf "$TMP_TAR" -C "$TMP_EXT" 2>/dev/null
+
+# encontrar diretorio raiz do tar (ex: wall-remote-main/)
+INNER="$(find "$TMP_EXT" -maxdepth 1 -mindepth 1 -type d | head -1)"
+if [ -z "$INNER" ]; then
+    INNER="$TMP_EXT"
+fi
+
+# mover conteudo para $INSTALL_DIR
+cp -a "$INNER"/. "$INSTALL_DIR/" 2>/dev/null
+
+# limpar temp e tar
+rm -rf "$TMP_EXT"
 rm -f "$TMP_TAR"
+
+# verificar se launcher.sh existe
+if [ ! -f "$INSTALL_DIR/launcher.sh" ]; then
+    echo -e "  ${R}erro: launcher.sh nao encontrado na instalacao${N}"
+    echo -e "  ${D}conteudo de ~/.wall/:${N}"
+    ls -la "$INSTALL_DIR/" 2>/dev/null
+    exit 1
+fi
 
 # remover lixo do repo
 rm -f "$INSTALL_DIR/install.sh"
