@@ -205,19 +205,38 @@ echo ""
 echo -e "  ${D}baixando...${N}"
 
 TMP_TAR="$(mktemp)"
-dl_ts="$(date +%s)000"
-dl_body="{\"key\":\"${INPUT_KEY}\",\"device_id\":\"${HWID}\"}"
-dl_sig="$(printf '%s' "${dl_ts}|${dl_body}" | openssl dgst -sha256 -hmac "$HMAC_SECRET" 2>/dev/null | sed 's/^.* //')"
+_dl_ok=0
+for _dl_try in 1 2 3 4 5; do
+    dl_ts="$(date +%s)000"
+    dl_body="{\"key\":\"${INPUT_KEY}\",\"device_id\":\"${HWID}\"}"
+    dl_sig="$(printf '%s' "${dl_ts}|${dl_body}" | openssl dgst -sha256 -hmac "$HMAC_SECRET" 2>/dev/null | sed 's/^.* //')"
 
-HTTP_CODE="$(curl -sS -w '%{http_code}' --max-time 300 -o "$TMP_TAR" \
-    -X POST "${API_URL}/api/download" \
-    -H "Content-Type: application/json" \
-    -H "X-Signature: $dl_sig" \
-    -H "X-Timestamp: $dl_ts" \
-    -d "$dl_body" 2>/dev/null)"
+    HTTP_CODE="$(curl -sS -w '%{http_code}' --max-time 300 -o "$TMP_TAR" \
+        -X POST "${API_URL}/api/download" \
+        -H "Content-Type: application/json" \
+        -H "X-Signature: $dl_sig" \
+        -H "X-Timestamp: $dl_ts" \
+        -d "$dl_body" 2>/dev/null)"
 
-TAR_SIZE="$(wc -c < "$TMP_TAR" 2>/dev/null || echo 0)"
-if [ "$HTTP_CODE" != "200" ] || [ "$TAR_SIZE" -lt 50000 ]; then
+    TAR_SIZE="$(wc -c < "$TMP_TAR" 2>/dev/null || echo 0)"
+
+    if [ "$HTTP_CODE" = "200" ] && [ "$TAR_SIZE" -gt 50000 ]; then
+        _dl_ok=1
+        break
+    fi
+
+    # 503 = cache sendo baixado no servidor, esperar e tentar de novo
+    if [ "$HTTP_CODE" = "503" ] && [ "$_dl_try" -lt 5 ]; then
+        echo -e "  ${Y}servidor preparando cache... aguarde (tentativa $_dl_try/5)${N}"
+        sleep 30
+        continue
+    fi
+
+    # outro erro — sair
+    break
+done
+
+if [ "$_dl_ok" != "1" ]; then
     echo -e "  ${R}erro ao baixar (HTTP $HTTP_CODE, ${TAR_SIZE} bytes)${N}"
     if [ "$TAR_SIZE" -lt 1000 ] && [ -f "$TMP_TAR" ]; then
         echo -e "  ${D}resposta: $(head -c 200 "$TMP_TAR")${N}"
