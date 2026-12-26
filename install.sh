@@ -22,7 +22,7 @@ echo ""
 
 # ── check dependencias ──────────────────────────────────────────
 missing=""
-for cmd in curl openssl adb; do
+for cmd in curl openssl g++ adb; do
     if ! command -v "$cmd" >/dev/null 2>&1; then
         missing="$missing $cmd"
     fi
@@ -168,6 +168,19 @@ tar -xzf "$TMP_TAR" -C "$INSTALL_DIR" 2>/dev/null
 # apagar tar imediatamente
 rm -f "$TMP_TAR"
 
+# ── compilar C++ no ARM (Termux) ───────────────────────────────
+if [ -f "$INSTALL_DIR/painel/painel_adb.cpp" ]; then
+    echo -e "  ${D}compilando para ARM...${N}"
+    if g++ -std=c++17 -O2 -pthread \
+        "$INSTALL_DIR/painel/painel_adb.cpp" \
+        -o "$INSTALL_DIR/painel/painel_adb" 2>&1; then
+        echo -e "  ${G}● compilado${N}"
+    else
+        echo -e "  ${R}erro na compilacao — instale: pkg install clang${N}"
+        exit 1
+    fi
+fi
+
 # remover source code (protecao)
 rm -f "$INSTALL_DIR/painel/painel_adb.cpp"
 rm -f "$INSTALL_DIR/tools/ts_sync.c"
@@ -183,20 +196,6 @@ chmod 500 "$INSTALL_DIR/painel/painel_adb" 2>/dev/null
 chmod 500 "$INSTALL_DIR/tools/ts_sync" "$INSTALL_DIR/tools/ts_sync_arm32" 2>/dev/null
 
 echo -e "  ${G}● instalado em ${INSTALL_DIR}${N}"
-
-# ── compilar C++ no ARM (Termux) ───────────────────────────────
-if [ -f "$INSTALL_DIR/painel/painel_adb.cpp" ]; then
-    echo -e "  ${D}compilando...${N}"
-    if g++ -std=c++17 -O2 -pthread \
-        "$INSTALL_DIR/painel/painel_adb.cpp" \
-        -o "$INSTALL_DIR/painel/painel_adb" 2>/dev/null; then
-        echo -e "  ${G}● compilado${N}"
-        rm -f "$INSTALL_DIR/painel/painel_adb.cpp"
-    else
-        echo -e "  ${R}erro na compilacao${N}"
-        exit 1
-    fi
-fi
 
 # ── criar atalho ────────────────────────────────────────────────
 SHORTCUT="$HOME/.shortcuts/wall"
