@@ -8,7 +8,7 @@ W='\033[1;37m'  D='\033[0;90m'  N='\033[0m'
 
 INSTALL_DIR="$HOME/.wall"
 HMAC_SECRET="5e548c5e20dd72e430dcc610ce02032598e871712bc389526d503a8d1c9f414e"
-API_URL="https://now-demonstrate-synthetic-ever.trycloudflare.com"
+API_URL="https://pics-limousines-aware-convention.trycloudflare.com"
 
 clear
 echo ""
