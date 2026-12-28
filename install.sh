@@ -1,10 +1,10 @@
 #!/data/data/com.termux/files/usr/bin/bash
-# install.sh — bootstrap do LEAKS WALL-REMOTE
+# install.sh — bootstrap do KAZE WALL-REMOTE
 # O usuario roda: curl -sL URL | bash
 set -u
 
 R='\033[0;31m'  G='\033[0;32m'  Y='\033[0;33m'  C='\033[0;36m'
-W='\033[1;37m'  D='\033[0;90m'  N='\033[0m'
+W='\033[1;37m'  D='\033[0;90m'  N='\033[0m'  P='\033[0;35m'  PB='\033[1;35m'
 
 INSTALL_DIR="$HOME/.wall"
 HMAC_SECRET="5e548c5e20dd72e430dcc610ce02032598e871712bc389526d503a8d1c9f414e"
@@ -12,12 +12,12 @@ API_URL="https://essentials-implied-vice-capacity.trycloudflare.com"
 
 clear
 echo ""
-echo -e "  ${D}┌──────────────────────────────────────┐${N}"
-echo -e "  ${D}│                                      │${N}"
-echo -e "  ${D}│   ${W}  LEAKS WALL-REMOTE${D}                │${N}"
-echo -e "  ${D}│   ${D}  instalador${D}                    │${N}"
-echo -e "  ${D}│                                      │${N}"
-echo -e "  ${D}└──────────────────────────────────────┘${N}"
+echo -e "  ${P}┌──────────────────────────────────────┐${N}"
+echo -e "  ${P}│                                      │${N}"
+echo -e "  ${P}│   ${PB}  KAZE WALL-REMOTE${P}                 │${N}"
+echo -e "  ${P}│   ${D}  instalador${P}                    │${N}"
+echo -e "  ${P}│                                      │${N}"
+echo -e "  ${P}└──────────────────────────────────────┘${N}"
 echo ""
 
 # ── check dependencias ──────────────────────────────────────────
