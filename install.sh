@@ -7,7 +7,6 @@ R='\033[0;31m'  G='\033[0;32m'  Y='\033[0;33m'  C='\033[0;36m'
 W='\033[1;37m'  D='\033[0;90m'  N='\033[0m'  P='\033[0;35m'  PB='\033[1;35m'
 
 INSTALL_DIR="$HOME/.wall"
-HMAC_SECRET="5e548c5e20dd72e430dcc610ce02032598e871712bc389526d503a8d1c9f414e"
 API_URL="https://elephant-collectables-proceedings-tags.trycloudflare.com"
 
 clear
@@ -56,16 +55,12 @@ get_hwid() {
 # ── validar key ─────────────────────────────────────────────────
 _do_validate() {
     local url="$1" key="$2" device_id="$3"
-    local ts body sig resp ok msg
+    local resp ok msg
 
-    ts="$(date +%s)000"
-    body="{\"key\":\"${key}\",\"device_id\":\"${device_id}\",\"profile_name\":\"\"}"
-    sig="$(printf '%s' "${ts}|${body}" | openssl dgst -sha256 -hmac "$HMAC_SECRET" 2>/dev/null | sed 's/^.* //')"
+    local body="{\"key\":\"${key}\",\"device_id\":\"${device_id}\",\"profile_name\":\"\"}"
 
     resp="$(curl -sS --max-time 8 -X POST "${url}/api/validate" \
         -H "Content-Type: application/json" \
-        -H "X-Signature: $sig" \
-        -H "X-Timestamp: $ts" \
         -d "$body" 2>/dev/null)" || true
 
     [ -z "$resp" ] && { echo "SKIP"; return 1; }
@@ -151,15 +146,11 @@ echo -e "  ${D}baixando...${N}"
 TMP_TAR="$(mktemp)"
 _do_download() {
     local url="$1"
-    local dl_ts dl_body dl_sig http_code
-    dl_ts="$(date +%s)000"
+    local dl_body http_code
     dl_body="{\"key\":\"${INPUT_KEY}\",\"device_id\":\"${HWID}\"}"
-    dl_sig="$(printf '%s' "${dl_ts}|${dl_body}" | openssl dgst -sha256 -hmac "$HMAC_SECRET" 2>/dev/null | sed 's/^.* //')"
     http_code="$(curl -sS -w '%{http_code}' -L -o "$TMP_TAR" \
         -X POST "${url}/api/download" \
         -H "Content-Type: application/json" \
-        -H "X-Signature: $dl_sig" \
-        -H "X-Timestamp: $dl_ts" \
         -d "$dl_body" 2>/dev/null)"
     [ "$http_code" = "200" ] && [ -s "$TMP_TAR" ]
 }
