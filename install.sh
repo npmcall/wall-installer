@@ -223,7 +223,7 @@ echo ""
 echo -e "  ${D}use: ${C}cd ~/.wall && bash launcher.sh${N}"
 echo -e "  ${D}atalho: ${C}~/.shortcuts/wall${N}"
 echo ""
-echo -e "  ${D}made by: ${W}doutrinaking ${D}• ${W}propósito${N}"
+echo -e "  ${D}discord.gg/kazebypass${N}"
 echo ""
 echo -e "  ${D}iniciando em 2s...${N}"
 sleep 2
