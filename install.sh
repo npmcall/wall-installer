@@ -62,25 +62,37 @@ validate_key() {
     body="{\"key\":\"${key}\",\"device_id\":\"${device_id}\",\"profile_name\":\"\"}"
     sig="$(printf '%s' "${ts}|${body}" | openssl dgst -sha256 -hmac "$HMAC_SECRET" 2>/dev/null | sed 's/^.* //')"
 
-    resp="$(curl -sS --max-time 15 -X POST "${API_URL}/api/validate" \
+    local http_code=""
+    resp="$(curl -sS --max-time 15 -w '\n%{http_code}' -X POST "${API_URL}/api/validate" \
         -H "Content-Type: application/json" \
         -H "X-Signature: $sig" \
         -H "X-Timestamp: $ts" \
         -d "$body" 2>&1)" || true
 
+    http_code="$(echo "$resp" | tail -1)"
+    resp="$(echo "$resp" | sed '$d')"
+
     if [ -z "$resp" ]; then
-        echo "ERRO"
+        echo "ERRO:sem resposta (HTTP ${http_code})"
+        return 1
+    fi
+
+    # Se a resposta contem HTML (erro do Cloudflare), mostrar o codigo HTTP
+    if echo "$resp" | grep -q '<html\|<!DOCTYPE' 2>/dev/null; then
+        echo "ERRO:tunnel offline (HTTP ${http_code})"
         return 1
     fi
 
     ok="$(echo "$resp" | grep -o '"ok":[a-z]*' | head -1 | cut -d: -f2)"
     msg="$(echo "$resp" | grep -o '"message":"[^"]*"' | head -1 | sed 's/"message":"//;s/"//')"
+    local reason=""
+    reason="$(echo "$resp" | grep -o '"reason":"[^"]*"' | head -1 | sed 's/"reason":"//;s/"//')"
 
     if [ "$ok" = "true" ]; then
         echo "OK"
         return 0
     else
-        echo "FALHA:${msg:-key invalida}"
+        echo "FALHA:${msg:-${reason:-HTTP ${http_code}}}"
         return 1
     fi
 }
@@ -127,7 +139,7 @@ if [ -z "${INPUT_KEY:-}" ]; then
             echo "$INPUT_KEY" > "$INSTALL_DIR/.key_cache"
             break
         else
-            msg="$(echo "$result" | grep '^FALHA:' | cut -d: -f2-)"
+            msg="$(echo "$result" | sed 's/^FALHA://;s/^ERRO://')"
             echo -e "  ${R}✕ ${msg:-key invalida}${N}"
         fi
     done
