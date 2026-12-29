@@ -54,47 +54,46 @@ get_hwid() {
 }
 
 # ── validar key ─────────────────────────────────────────────────
-validate_key() {
-    local key="$1" device_id="$2"
+_do_validate() {
+    local url="$1" key="$2" device_id="$3"
     local ts body sig resp ok msg
 
     ts="$(date +%s)000"
     body="{\"key\":\"${key}\",\"device_id\":\"${device_id}\",\"profile_name\":\"\"}"
     sig="$(printf '%s' "${ts}|${body}" | openssl dgst -sha256 -hmac "$HMAC_SECRET" 2>/dev/null | sed 's/^.* //')"
 
-    local http_code=""
-    resp="$(curl -sS --max-time 15 -w '\n%{http_code}' -X POST "${API_URL}/api/validate" \
+    resp="$(curl -sS --max-time 8 -X POST "${url}/api/validate" \
         -H "Content-Type: application/json" \
         -H "X-Signature: $sig" \
         -H "X-Timestamp: $ts" \
-        -d "$body" 2>&1)" || true
+        -d "$body" 2>/dev/null)" || true
 
-    http_code="$(echo "$resp" | tail -1)"
-    resp="$(echo "$resp" | sed '$d')"
-
-    if [ -z "$resp" ]; then
-        echo "ERRO:sem resposta (HTTP ${http_code})"
-        return 1
-    fi
-
-    # Se a resposta contem HTML (erro do Cloudflare), mostrar o codigo HTTP
-    if echo "$resp" | grep -q '<html\|<!DOCTYPE' 2>/dev/null; then
-        echo "ERRO:tunnel offline (HTTP ${http_code})"
-        return 1
-    fi
+    [ -z "$resp" ] && { echo "SKIP"; return 1; }
+    echo "$resp" | grep -q '<html\|<!DOCTYPE' 2>/dev/null && { echo "SKIP"; return 1; }
 
     ok="$(echo "$resp" | grep -o '"ok":[a-z]*' | head -1 | cut -d: -f2)"
     msg="$(echo "$resp" | grep -o '"message":"[^"]*"' | head -1 | sed 's/"message":"//;s/"//')"
-    local reason=""
-    reason="$(echo "$resp" | grep -o '"reason":"[^"]*"' | head -1 | sed 's/"reason":"//;s/"//')"
 
     if [ "$ok" = "true" ]; then
-        echo "OK"
-        return 0
+        echo "OK"; return 0
     else
-        echo "FALHA:${msg:-${reason:-HTTP ${http_code}}}"
-        return 1
+        echo "FALHA:${msg:-key invalida}"; return 1
     fi
+}
+
+validate_key() {
+    local key="$1" device_id="$2" result=""
+
+    # Tenta localhost primeiro (bot roda no mesmo celular)
+    result="$(_do_validate "http://localhost:3000" "$key" "$device_id")"
+    [ "$result" = "OK" ] && { echo "OK"; return 0; }
+    [ "$result" != "SKIP" ] && { echo "$result"; return 1; }
+
+    # Fallback: tunnel cloudflare
+    result="$(_do_validate "$API_URL" "$key" "$device_id")"
+    [ "$result" = "OK" ] && { echo "OK"; return 0; }
+    [ "$result" = "SKIP" ] && { echo "FALHA:servidor offline"; return 1; }
+    echo "$result"; return 1
 }
 
 # ── pedir key ───────────────────────────────────────────────────
@@ -150,20 +149,28 @@ echo ""
 echo -e "  ${D}baixando...${N}"
 
 TMP_TAR="$(mktemp)"
-DL_TS="$(date +%s)000"
-DL_BODY="{\"key\":\"${INPUT_KEY}\",\"device_id\":\"${HWID}\"}"
-DL_SIG="$(printf '%s' "${DL_TS}|${DL_BODY}" | openssl dgst -sha256 -hmac "$HMAC_SECRET" 2>/dev/null | sed 's/^.* //')"
-HTTP_CODE="$(curl -sS -w '%{http_code}' -L -o "$TMP_TAR" \
-    -X POST "${API_URL}/api/download" \
-    -H "Content-Type: application/json" \
-    -H "X-Signature: $DL_SIG" \
-    -H "X-Timestamp: $DL_TS" \
-    -d "$DL_BODY" 2>/dev/null)"
+_do_download() {
+    local url="$1"
+    local dl_ts dl_body dl_sig http_code
+    dl_ts="$(date +%s)000"
+    dl_body="{\"key\":\"${INPUT_KEY}\",\"device_id\":\"${HWID}\"}"
+    dl_sig="$(printf '%s' "${dl_ts}|${dl_body}" | openssl dgst -sha256 -hmac "$HMAC_SECRET" 2>/dev/null | sed 's/^.* //')"
+    http_code="$(curl -sS -w '%{http_code}' -L -o "$TMP_TAR" \
+        -X POST "${url}/api/download" \
+        -H "Content-Type: application/json" \
+        -H "X-Signature: $dl_sig" \
+        -H "X-Timestamp: $dl_ts" \
+        -d "$dl_body" 2>/dev/null)"
+    [ "$http_code" = "200" ] && [ -s "$TMP_TAR" ]
+}
 
-if [ "$HTTP_CODE" != "200" ] || [ ! -s "$TMP_TAR" ]; then
-    echo -e "  ${R}erro ao baixar (HTTP $HTTP_CODE)${N}"
-    rm -f "$TMP_TAR"
-    exit 1
+# Tenta localhost primeiro, fallback tunnel
+if ! _do_download "http://localhost:3000"; then
+    if ! _do_download "$API_URL"; then
+        echo -e "  ${R}erro ao baixar${N}"
+        rm -f "$TMP_TAR"
+        exit 1
+    fi
 fi
 
 echo -e "  ${G}● download ok${N}"
