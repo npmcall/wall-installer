@@ -55,15 +55,25 @@ get_hwid() {
 # ── validar key ─────────────────────────────────────────────────
 _do_validate() {
     local url="$1" key="$2" device_id="$3"
-    local resp ok msg
+    local resp ok msg err_file
 
     local body="{\"key\":\"${key}\",\"device_id\":\"${device_id}\",\"profile_name\":\"\"}"
 
-    resp="$(curl -sS --max-time 8 -X POST "${url}/api/validate" \
-        -H "Content-Type: application/json" \
-        -d "$body" 2>/dev/null)" || true
+    err_file="$(mktemp 2>/dev/null || echo /tmp/_val_err)"
 
-    [ -z "$resp" ] && { echo "SKIP"; return 1; }
+    resp="$(curl -s --max-time 12 -X POST "${url}/api/validate" \
+        -H "Content-Type: application/json" \
+        -d "$body" 2>"$err_file")" || true
+
+    # Sem resposta = servidor nao respondeu
+    if [ -z "$resp" ]; then
+        rm -f "$err_file"
+        echo "SKIP"; return 1
+    fi
+
+    rm -f "$err_file"
+
+    # Resposta HTML = cloudflare error page
     echo "$resp" | grep -q '<html\|<!DOCTYPE' 2>/dev/null && { echo "SKIP"; return 1; }
 
     ok="$(echo "$resp" | grep -o '"ok":[a-z]*' | head -1 | cut -d: -f2)"
@@ -81,6 +91,11 @@ validate_key() {
 
     # Tenta localhost primeiro (bot roda no mesmo celular)
     result="$(_do_validate "http://localhost:3000" "$key" "$device_id")"
+    [ "$result" = "OK" ] && { echo "OK"; return 0; }
+    [ "$result" != "SKIP" ] && { echo "$result"; return 1; }
+
+    # Tenta 127.0.0.1 (caso localhost nao resolva)
+    result="$(_do_validate "http://127.0.0.1:3000" "$key" "$device_id")"
     [ "$result" = "OK" ] && { echo "OK"; return 0; }
     [ "$result" != "SKIP" ] && { echo "$result"; return 1; }
 
