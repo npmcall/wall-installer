@@ -8,7 +8,7 @@ W='\033[1;37m'  D='\033[0;90m'  N='\033[0m'  P='\033[0;35m'  PB='\033[1;35m'
 
 INSTALL_DIR="$HOME/.wall"
 HMAC_SECRET="5e548c5e20dd72e430dcc610ce02032598e871712bc389526d503a8d1c9f414e"
-API_URL="https://chairman-wow-laptop-tom.trycloudflare.com"
+API_URL="https://volunteers-mary-queensland-circumstances.trycloudflare.com"
 
 clear
 echo ""
