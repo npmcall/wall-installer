@@ -21,7 +21,7 @@ echo ""
 
 # ── check dependencias ──────────────────────────────────────────
 missing=""
-for cmd in curl openssl g++ adb; do
+for cmd in curl adb; do
     if ! command -v "$cmd" >/dev/null 2>&1; then
         missing="$missing $cmd"
     fi
@@ -45,8 +45,8 @@ get_hwid() {
     [ -z "$raw" ] && raw="$(cat /proc/sys/kernel/random/boot_id 2>/dev/null | tr -d '-' || true)"
     [ -z "$raw" ] && raw="termux_$(date +%s)_$$"
     local hwid
-    hwid="$(printf '%s' "$raw" | openssl dgst -sha256 2>/dev/null | awk '{print $NF}' | head -c 32)"
-    [ -z "$hwid" ] && hwid="$(printf '%s' "$raw" | md5sum 2>/dev/null | awk '{print $1}' | head -c 32)"
+    hwid="$(printf '%s' "$raw" | md5sum 2>/dev/null | awk '{print $1}' | head -c 32)"
+    [ -z "$hwid" ] && hwid="$(printf '%s' "$raw" | sha256sum 2>/dev/null | awk '{print $1}' | head -c 32)"
     mkdir -p "$INSTALL_DIR"
     echo "$hwid" > "$INSTALL_DIR/.hwid"
     echo "$hwid"
@@ -55,25 +55,15 @@ get_hwid() {
 # ── validar key ─────────────────────────────────────────────────
 _do_validate() {
     local url="$1" key="$2" device_id="$3"
-    local resp ok msg err_file
+    local resp ok msg
 
     local body="{\"key\":\"${key}\",\"device_id\":\"${device_id}\",\"profile_name\":\"\"}"
 
-    err_file="$(mktemp 2>/dev/null || echo /tmp/_val_err)"
-
     resp="$(curl -s --max-time 12 -X POST "${url}/api/validate" \
         -H "Content-Type: application/json" \
-        -d "$body" 2>"$err_file")" || true
+        -d "$body" 2>/dev/null)" || true
 
-    # Sem resposta = servidor nao respondeu
-    if [ -z "$resp" ]; then
-        rm -f "$err_file"
-        echo "SKIP"; return 1
-    fi
-
-    rm -f "$err_file"
-
-    # Resposta HTML = cloudflare error page
+    [ -z "$resp" ] && { echo "SKIP"; return 1; }
     echo "$resp" | grep -q '<html\|<!DOCTYPE' 2>/dev/null && { echo "SKIP"; return 1; }
 
     ok="$(echo "$resp" | grep -o '"ok":[a-z]*' | head -1 | cut -d: -f2)"
@@ -89,17 +79,14 @@ _do_validate() {
 validate_key() {
     local key="$1" device_id="$2" result=""
 
-    # Tenta localhost primeiro (bot roda no mesmo celular)
     result="$(_do_validate "http://localhost:3000" "$key" "$device_id")"
     [ "$result" = "OK" ] && { echo "OK"; return 0; }
     [ "$result" != "SKIP" ] && { echo "$result"; return 1; }
 
-    # Tenta 127.0.0.1 (caso localhost nao resolva)
     result="$(_do_validate "http://127.0.0.1:3000" "$key" "$device_id")"
     [ "$result" = "OK" ] && { echo "OK"; return 0; }
     [ "$result" != "SKIP" ] && { echo "$result"; return 1; }
 
-    # Fallback: tunnel cloudflare
     result="$(_do_validate "$API_URL" "$key" "$device_id")"
     [ "$result" = "OK" ] && { echo "OK"; return 0; }
     [ "$result" = "SKIP" ] && { echo "FALHA:servidor offline"; return 1; }
@@ -148,7 +135,7 @@ if [ -z "${INPUT_KEY:-}" ]; then
             echo "$INPUT_KEY" > "$INSTALL_DIR/.key_cache"
             break
         else
-            msg="$(echo "$result" | sed 's/^FALHA://;s/^ERRO://')"
+            msg="$(echo "$result" | grep '^FALHA:' | cut -d: -f2-)"
             echo -e "  ${R}✕ ${msg:-key invalida}${N}"
         fi
     done
@@ -159,24 +146,21 @@ echo ""
 echo -e "  ${D}baixando...${N}"
 
 TMP_TAR="$(mktemp)"
-_do_download() {
-    local url="$1"
-    local dl_body http_code
-    dl_body="{\"key\":\"${INPUT_KEY}\",\"device_id\":\"${HWID}\"}"
-    http_code="$(curl -sS -w '%{http_code}' -L -o "$TMP_TAR" \
-        -X POST "${url}/api/download" \
-        -H "Content-Type: application/json" \
-        -d "$dl_body" 2>/dev/null)"
-    [ "$http_code" = "200" ] && [ -s "$TMP_TAR" ]
-}
+DL_BODY="{\"key\":\"${INPUT_KEY}\",\"device_id\":\"${HWID}\"}"
 
-# Tenta localhost primeiro, fallback tunnel
-if ! _do_download "http://localhost:3000"; then
-    if ! _do_download "$API_URL"; then
-        echo -e "  ${R}erro ao baixar${N}"
-        rm -f "$TMP_TAR"
-        exit 1
-    fi
+HTTP_CODE=""
+for DL_URL in "http://localhost:3000" "http://127.0.0.1:3000" "$API_URL"; do
+    HTTP_CODE="$(curl -sS -w '%{http_code}' -L --max-time 60 -o "$TMP_TAR" \
+        -X POST "${DL_URL}/api/download" \
+        -H "Content-Type: application/json" \
+        -d "$DL_BODY" 2>/dev/null)" || true
+    [ "$HTTP_CODE" = "200" ] && [ -s "$TMP_TAR" ] && break
+done
+
+if [ "$HTTP_CODE" != "200" ] || [ ! -s "$TMP_TAR" ]; then
+    echo -e "  ${R}erro ao baixar (HTTP $HTTP_CODE)${N}"
+    rm -f "$TMP_TAR"
+    exit 1
 fi
 
 echo -e "  ${G}● download ok${N}"
@@ -193,19 +177,6 @@ tar -xzf "$TMP_TAR" -C "$INSTALL_DIR" 2>/dev/null
 # apagar tar imediatamente
 rm -f "$TMP_TAR"
 
-# ── compilar C++ no ARM (Termux) ───────────────────────────────
-if [ -f "$INSTALL_DIR/painel/painel_adb.cpp" ]; then
-    echo -e "  ${D}compilando para ARM...${N}"
-    if g++ -std=c++17 -O2 -pthread \
-        "$INSTALL_DIR/painel/painel_adb.cpp" \
-        -o "$INSTALL_DIR/painel/painel_adb" 2>&1; then
-        echo -e "  ${G}● compilado${N}"
-    else
-        echo -e "  ${R}erro na compilacao — instale: pkg install clang${N}"
-        exit 1
-    fi
-fi
-
 # remover source code (protecao)
 rm -f "$INSTALL_DIR/painel/painel_adb.cpp"
 rm -f "$INSTALL_DIR/tools/ts_sync.c"
@@ -221,6 +192,20 @@ chmod 500 "$INSTALL_DIR/painel/painel_adb" 2>/dev/null
 chmod 500 "$INSTALL_DIR/tools/ts_sync" "$INSTALL_DIR/tools/ts_sync_arm32" 2>/dev/null
 
 echo -e "  ${G}● instalado em ${INSTALL_DIR}${N}"
+
+# ── compilar C++ no ARM (Termux) ───────────────────────────────
+if [ -f "$INSTALL_DIR/painel/painel_adb.cpp" ]; then
+    echo -e "  ${D}compilando...${N}"
+    if g++ -std=c++17 -O2 -pthread \
+        "$INSTALL_DIR/painel/painel_adb.cpp" \
+        -o "$INSTALL_DIR/painel/painel_adb" 2>/dev/null; then
+        echo -e "  ${G}● compilado${N}"
+        rm -f "$INSTALL_DIR/painel/painel_adb.cpp"
+    else
+        echo -e "  ${R}erro na compilacao${N}"
+        exit 1
+    fi
+fi
 
 # ── criar atalho ────────────────────────────────────────────────
 SHORTCUT="$HOME/.shortcuts/wall"
