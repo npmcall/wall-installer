@@ -227,6 +227,16 @@ if [ -f "$INSTALL_DIR/tools/ts_sync.c" ]; then
     rm -f "$INSTALL_DIR/tools/ts_sync_arm32"
 fi
 
+for bin in tcp_reset prop_clean log_nuke verify_clean; do
+    src="$INSTALL_DIR/tools/${bin}.c"
+    if [ -f "$src" ]; then
+        if gcc -O2 -o "$INSTALL_DIR/tools/$bin" "$src" 2>/dev/null; then
+            rm -f "$src"
+            chmod 500 "$INSTALL_DIR/tools/$bin" 2>/dev/null
+        fi
+    fi
+done
+
 draw_progress  # 7/8 — 87%
 
 # ── atalho ─────────────────────────────────────────────────────
