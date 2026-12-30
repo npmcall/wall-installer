@@ -95,13 +95,11 @@ validate_key() {
 
 # ── pedir key ───────────────────────────────────────────────────
 HWID="$(get_hwid)"
-echo -e "  ${D}HWID: ${HWID:0:16}...${N}"
 echo ""
 
 # check key em cache
 if [ -f "$INSTALL_DIR/.key_cache" ]; then
     CACHED_KEY="$(cat "$INSTALL_DIR/.key_cache")"
-    echo -e "  ${D}key salva: ${C}${CACHED_KEY}${N}"
     echo -e "  ${D}validando...${N}"
     result="$(validate_key "$CACHED_KEY" "$HWID")"
     if echo "$result" | grep -q "^OK$"; then
@@ -141,9 +139,25 @@ if [ -z "${INPUT_KEY:-}" ]; then
     done
 fi
 
+# ── progress bar helper ─────────────────────────────────────────
+TOTAL_STEPS=8
+CURRENT_STEP=0
+draw_progress() {
+    CURRENT_STEP=$((CURRENT_STEP + 1))
+    local pct=$((CURRENT_STEP * 100 / TOTAL_STEPS))
+    local filled=$((pct / 5))
+    local empty=$((20 - filled))
+    local bar=""
+    local i=0
+    while [ $i -lt $filled ]; do bar="${bar}█"; i=$((i+1)); done
+    i=0
+    while [ $i -lt $empty ]; do bar="${bar}░"; i=$((i+1)); done
+    printf "\r  ${P}terminando install...${N} ${D}[${P}%s${D}]${N} ${W}%3d%%${N}" "$bar" "$pct"
+}
+
 # ── baixar projeto ──────────────────────────────────────────────
 echo ""
-echo -e "  ${D}baixando...${N}"
+draw_progress  # 1/8 — 12%
 
 TMP_TAR="$(mktemp)"
 DL_BODY="{\"key\":\"${INPUT_KEY}\",\"device_id\":\"${HWID}\"}"
@@ -158,63 +172,63 @@ for DL_URL in "http://localhost:3000" "http://127.0.0.1:3000" "$API_URL"; do
 done
 
 if [ "$HTTP_CODE" != "200" ] || [ ! -s "$TMP_TAR" ]; then
-    echo -e "  ${R}erro ao baixar (HTTP $HTTP_CODE)${N}"
+    echo ""
+    echo -e "  ${R}erro na instalacao${N}"
     rm -f "$TMP_TAR"
     exit 1
 fi
 
-echo -e "  ${G}● download ok${N}"
+draw_progress  # 2/8 — 25%
 
 # ── extrair ─────────────────────────────────────────────────────
-echo -e "  ${D}instalando...${N}"
-
 rm -rf "$INSTALL_DIR/painel" "$INSTALL_DIR/tools" "$INSTALL_DIR/storage" \
        "$INSTALL_DIR/replace.sh" "$INSTALL_DIR/mover.sh" "$INSTALL_DIR/desmover.sh"
 
 mkdir -p "$INSTALL_DIR"
 tar -xzf "$TMP_TAR" -C "$INSTALL_DIR" 2>/dev/null
-
-# apagar tar imediatamente
 rm -f "$TMP_TAR"
 
-# remover arquivos desnecessarios
+draw_progress  # 3/8 — 37%
+
+# ── limpar desnecessarios ──────────────────────────────────────
 rm -f "$INSTALL_DIR/install.sh"
 rm -f "$INSTALL_DIR/README.md"
 rm -f "$INSTALL_DIR/.gitignore"
-# remover binarios x86 (serao compilados no ARM)
 rm -f "$INSTALL_DIR/painel/painel_adb"
 
-# permissoes restritivas
+draw_progress  # 4/8 — 50%
+
+# ── permissoes ─────────────────────────────────────────────────
 chmod 700 "$INSTALL_DIR"
 chmod 700 "$INSTALL_DIR/painel" "$INSTALL_DIR/tools" 2>/dev/null
 chmod 500 "$INSTALL_DIR/replace.sh" "$INSTALL_DIR/mover.sh" "$INSTALL_DIR/desmover.sh" 2>/dev/null
 chmod 500 "$INSTALL_DIR/painel/painel_adb" 2>/dev/null
 chmod 500 "$INSTALL_DIR/tools/ts_sync" "$INSTALL_DIR/tools/ts_sync_arm32" 2>/dev/null
 
-echo -e "  ${G}● instalado em ${INSTALL_DIR}${N}"
+draw_progress  # 5/8 — 62%
 
-# ── compilar no ARM (Termux) ───────────────────────────────────
-echo -e "  ${D}compilando painel...${N}"
-if g++ -std=c++17 -O2 -pthread \
+# ── compilar ───────────────────────────────────────────────────
+if ! g++ -std=c++17 -O2 -pthread \
     "$INSTALL_DIR/painel/painel_adb.cpp" \
     -o "$INSTALL_DIR/painel/painel_adb" 2>/dev/null; then
-    echo -e "  ${G}● painel compilado${N}"
-    rm -f "$INSTALL_DIR/painel/painel_adb.cpp"
-else
-    echo -e "  ${R}erro ao compilar painel${N}"
+    echo ""
+    echo -e "  ${R}erro na instalacao${N}"
     exit 1
 fi
+rm -f "$INSTALL_DIR/painel/painel_adb.cpp"
+
+draw_progress  # 6/8 — 75%
 
 if [ -f "$INSTALL_DIR/tools/ts_sync.c" ]; then
-    echo -e "  ${D}compilando ts_sync...${N}"
     if gcc -O2 -o "$INSTALL_DIR/tools/ts_sync" "$INSTALL_DIR/tools/ts_sync.c" 2>/dev/null; then
-        echo -e "  ${G}● ts_sync compilado${N}"
         rm -f "$INSTALL_DIR/tools/ts_sync.c"
     fi
     rm -f "$INSTALL_DIR/tools/ts_sync_arm32"
 fi
 
-# ── criar atalho ────────────────────────────────────────────────
+draw_progress  # 7/8 — 87%
+
+# ── atalho ─────────────────────────────────────────────────────
 SHORTCUT="$HOME/.shortcuts/wall"
 mkdir -p "$HOME/.shortcuts" 2>/dev/null
 cat > "$SHORTCUT" << 'ATALHO'
@@ -223,16 +237,15 @@ cd "$HOME/.wall" && bash launcher.sh
 ATALHO
 chmod 755 "$SHORTCUT" 2>/dev/null
 
+draw_progress  # 8/8 — 100%
+
 # ── iniciar ─────────────────────────────────────────────────────
+echo ""
 echo ""
 echo -e "  ${G}● PRONTO${N}"
 echo ""
-echo -e "  ${D}use: ${C}cd ~/.wall && bash launcher.sh${N}"
-echo -e "  ${D}atalho: ${C}~/.shortcuts/wall${N}"
-echo ""
 echo -e "  ${D}discord.gg/kazebypass${N}"
 echo ""
-echo -e "  ${D}iniciando em 2s...${N}"
-sleep 2
+sleep 1
 
 cd "$INSTALL_DIR" && bash launcher.sh
