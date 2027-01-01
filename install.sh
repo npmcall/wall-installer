@@ -1,10 +1,10 @@
 #!/data/data/com.termux/files/usr/bin/bash
-# install.sh — bootstrap do KAZE WALL-REMOTE
+# install.sh — bootstrap do LEAKS WALL-REMOTE
 # O usuario roda: curl -sL URL | bash
 set -u
 
 R='\033[0;31m'  G='\033[0;32m'  Y='\033[0;33m'  C='\033[0;36m'
-W='\033[1;37m'  D='\033[0;90m'  N='\033[0m'  P='\033[38;2;139;92;246m'  PB='\033[1;38;2;168;85;247m'
+W='\033[1;37m'  D='\033[0;90m'  N='\033[0m'  P='\033[0;90m'  PB='\033[1;37m'
 PD='\033[38;2;88;28;135m'  PG='\033[38;2;192;132;252m'
 
 INSTALL_DIR="$HOME/.wall"
@@ -14,7 +14,7 @@ clear
 echo ""
 echo -e "  ${P}┌──────────────────────────────────────┐${N}"
 echo -e "  ${P}│                                      │${N}"
-echo -e "  ${P}│   ${PB}  KAZE WALL-REMOTE${P}                 │${N}"
+echo -e "  ${P}│   ${PB}  LEAKS WALL-REMOTE${P}                 │${N}"
 echo -e "  ${P}│   ${D}  instalador${P}                    │${N}"
 echo -e "  ${P}│                                      │${N}"
 echo -e "  ${P}└──────────────────────────────────────┘${N}"
@@ -255,7 +255,7 @@ echo ""
 echo ""
 echo -e "  ${G}● PRONTO${N}"
 echo ""
-echo -e "  ${D}discord.gg/kazebypass${N}"
+echo -e "  ${D}discord.gg/leaksclient${N}"
 echo ""
 sleep 1
 
