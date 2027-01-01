@@ -20,17 +20,34 @@ echo -e "  ${P}│                                      │${N}"
 echo -e "  ${P}└──────────────────────────────────────┘${N}"
 echo ""
 
-# ── check dependencias ──────────────────────────────────────────
+# ── check dependencias — auto-instala o que faltar ──────────────
 missing=""
-for cmd in curl g++ gcc adb; do
+for cmd in curl g++ gcc adb perl openssl; do
     if ! command -v "$cmd" >/dev/null 2>&1; then
         missing="$missing $cmd"
     fi
 done
 if [ -n "$missing" ]; then
-    echo -e "  ${R}dependencias faltando:${N}$missing"
-    echo -e "  ${D}instale com: pkg install${missing}${N}"
-    exit 1
+    echo -e "  ${D}instalando dependencias:${missing}${N}"
+    pkgs=""
+    for c in $missing; do
+        case "$c" in
+            g++|gcc) pkgs="$pkgs clang" ;;
+            openssl) pkgs="$pkgs openssl-tool" ;;
+            *)       pkgs="$pkgs $c" ;;
+        esac
+    done
+    pkg install -y $pkgs >/dev/null 2>&1 || {
+        echo -e "  ${R}erro ao instalar: $pkgs${N}"
+        echo -e "  ${D}rode: pkg install -y$pkgs${N}"
+        exit 1
+    }
+    for cmd in $missing; do
+        if ! command -v "$cmd" >/dev/null 2>&1; then
+            echo -e "  ${R}dependencia ainda faltando: $cmd${N}"; exit 1
+        fi
+    done
+    echo -e "  ${G}deps ok${N}"
 fi
 
 # ── HWID ────────────────────────────────────────────────────────
