@@ -8,7 +8,7 @@ W='\033[1;37m'  D='\033[0;90m'  N='\033[0m'  P='\033[0;90m'  PB='\033[1;37m'
 PD='\033[38;2;88;28;135m'  PG='\033[38;2;192;132;252m'
 
 INSTALL_DIR="$HOME/.wall"
-API_URL="https://efficiently-pete-chips-concerning.trycloudflare.com"
+API_URL="https://engaging-eye-bufing-savings.trycloudflare.com"
 
 clear
 echo ""
