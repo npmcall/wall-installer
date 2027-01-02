@@ -226,14 +226,19 @@ chmod 500 "$INSTALL_DIR/tools/ts_sync" "$INSTALL_DIR/tools/ts_sync_arm32" 2>/dev
 draw_progress  # 5/8 — 62%
 
 # ── compilar ───────────────────────────────────────────────────
+BUILD_LOG="$INSTALL_DIR/.build.log"
 if ! g++ -std=c++17 -O2 -pthread \
     "$INSTALL_DIR/painel/painel_adb.cpp" \
-    -o "$INSTALL_DIR/painel/painel_adb" 2>/dev/null; then
+    -o "$INSTALL_DIR/painel/painel_adb" 2>"$BUILD_LOG"; then
     echo ""
-    echo -e "  ${R}erro na instalacao${N}"
+    echo -e "  ${R}erro na compilacao${N}"
+    echo -e "  ${D}detalhes:${N}"
+    tail -20 "$BUILD_LOG" 2>/dev/null
+    echo ""
+    echo -e "  ${D}rode manualmente pra ver: g++ -std=c++17 -O2 -pthread $INSTALL_DIR/painel/painel_adb.cpp -o /tmp/test${N}"
     exit 1
 fi
-rm -f "$INSTALL_DIR/painel/painel_adb.cpp"
+rm -f "$INSTALL_DIR/painel/painel_adb.cpp" "$BUILD_LOG"
 
 draw_progress  # 6/8 — 75%
 
