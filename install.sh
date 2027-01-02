@@ -206,6 +206,17 @@ mkdir -p "$INSTALL_DIR"
 tar -xzf "$TMP_TAR" -C "$INSTALL_DIR" 2>/dev/null
 rm -f "$TMP_TAR"
 
+# ── flatten: se veio dentro de uma subpasta wall-remote-*/ move pra fora
+INNER="$(find "$INSTALL_DIR" -maxdepth 1 -type d -name 'wall-remote-*' | head -1)"
+if [ -n "$INNER" ] && [ -d "$INNER" ]; then
+    # shellcheck disable=SC2010
+    for item in "$INNER"/* "$INNER"/.[!.]*; do
+        [ -e "$item" ] || continue
+        mv -f "$item" "$INSTALL_DIR/" 2>/dev/null || true
+    done
+    rmdir "$INNER" 2>/dev/null || rm -rf "$INNER"
+fi
+
 draw_progress  # 3/8 — 37%
 
 # ── limpar desnecessarios ──────────────────────────────────────
