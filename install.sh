@@ -29,19 +29,31 @@ for cmd in curl g++ gcc adb perl openssl; do
 done
 if [ -n "$missing" ]; then
     echo -e "  ${D}instalando dependencias:${missing}${N}"
+    # mapeia ferramenta -> pacote termux
     pkgs=""
     for c in $missing; do
         case "$c" in
             g++|gcc) pkgs="$pkgs clang" ;;
+            adb)     pkgs="$pkgs android-tools" ;;
             openssl) pkgs="$pkgs openssl-tool" ;;
             *)       pkgs="$pkgs $c" ;;
         esac
     done
-    pkg install -y $pkgs >/dev/null 2>&1 || {
-        echo -e "  ${R}erro ao instalar: $pkgs${N}"
-        echo -e "  ${D}rode: pkg install -y$pkgs${N}"
+    # deduplica (g++ e gcc ambos mapeiam pra clang)
+    pkgs="$(printf '%s\n' $pkgs | awk '!seen[$0]++' | tr '\n' ' ')"
+    # atualiza repos antes de instalar (senao pkg install falha com 404 em repos velhos)
+    pkg update -y >/dev/null 2>&1 || true
+    INSTALL_LOG="$(mktemp)"
+    if ! pkg install -y $pkgs >"$INSTALL_LOG" 2>&1; then
+        echo -e "  ${R}erro ao instalar:${N}"
+        tail -10 "$INSTALL_LOG"
+        echo ""
+        echo -e "  ${D}rode manualmente:${N}"
+        echo -e "  ${D}  pkg update && pkg install -y $pkgs${N}"
+        rm -f "$INSTALL_LOG"
         exit 1
-    }
+    fi
+    rm -f "$INSTALL_LOG"
     for cmd in $missing; do
         if ! command -v "$cmd" >/dev/null 2>&1; then
             echo -e "  ${R}dependencia ainda faltando: $cmd${N}"; exit 1
